@@ -255,18 +255,42 @@ export function drawBeacon(ctx, b, cam, lit, t, night, isTarget) {
     ctx.fillStyle = 'rgba(120,130,140,0.8)';
     ctx.beginPath(); ctx.arc(x + Math.sin(t * 0.8) * 5, fy - 12, 8, 0, 7); ctx.fill();
     if (isTarget) {
-      ctx.fillStyle = '#ffd166'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillText('▼ RELIGHT', x, fy - 34 + Math.sin(t * 3) * 4);
+      // Keep the marker clear of the compass strip / minimap panels that
+      // are drawn over the world: clamp into the open band of the screen.
+      const mx = clamp(x, 92, 928), my = Math.max(fy - 34 + Math.sin(t * 3) * 4, 78);
+      ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
+      const mw = ctx.measureText('▼ RELIGHT').width + 18;
+      ctx.fillStyle = 'rgba(20,32,44,0.72)';
+      ctx.beginPath(); ctx.roundRect(mx - mw / 2, my - 17, mw, 23, 7); ctx.fill();
+      ctx.fillStyle = '#ffd166'; ctx.fillText('▼ RELIGHT', mx, my);
     }
   }
-  // Name plate under every landmark.
-  ctx.font = 'bold 14px Georgia, serif'; ctx.textAlign = 'center';
+  // Name plate under every landmark, clamped on-screen and above the
+  // toast/hotbar band. Queued for the label pass (drawBeaconLabels) so
+  // stalls/NPCs drawn later in the y-sort can never eat its first letters.
+  ctx.font = 'bold 14px Georgia, serif';
   const label = b.name.toUpperCase();
   const w = ctx.measureText(label).width + 22;
-  ctx.fillStyle = 'rgba(20,32,44,0.78)';
-  ctx.beginPath(); ctx.roundRect(x - w / 2, y + 26, w, 24, 7); ctx.fill();
-  ctx.strokeStyle = lit ? trim : 'rgba(255,209,102,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.fillStyle = lit ? '#ffe9a8' : '#f4ead2'; ctx.fillText(label, x, y + 42);
+  const px = clamp(x, w / 2 + 8, 1280 - w / 2 - 8);
+  const py = clamp(y + 26, 64, 338);
+  // A plate that would slide under a HUD panel is skipped entirely:
+  // half a landmark name peeking from behind the minimap reads as a bug.
+  const hud = [[14, 12, 252, 74], [14, 96, 356, 58], [440, 12, 400, 46],
+    [1012, 8, 254, 168], [946, 176, 320, 174]];
+  const blocked = hud.some(([hx, hy, hw, hh]) =>
+    px + w / 2 > hx && px - w / 2 < hx + hw && py + 24 > hy && py < hy + hh);
+  if (!blocked) beaconLabels.push({ label, w, px, py, lit, trim });
+}
+const beaconLabels = [];
+export function drawBeaconLabels(ctx) {
+  ctx.font = 'bold 14px Georgia, serif'; ctx.textAlign = 'center';
+  for (const L of beaconLabels) {
+    ctx.fillStyle = 'rgba(20,32,44,0.88)';
+    ctx.beginPath(); ctx.roundRect(L.px - L.w / 2, L.py, L.w, 24, 7); ctx.fill();
+    ctx.strokeStyle = L.lit ? L.trim : 'rgba(255,209,102,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = L.lit ? '#ffe9a8' : '#f4ead2'; ctx.fillText(L.label, L.px, L.py + 16);
+  }
+  beaconLabels.length = 0;
 }
 export function drawBeaconBeams(ctx, cam, litSet, t) {
   // Lit beacons throw beams toward the next unlit one: the world draws the route.

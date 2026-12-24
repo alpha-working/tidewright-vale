@@ -4,7 +4,7 @@
 // golden route, or by wind-skiff down the canal — gathering tide-shards and
 // relighting every beacon before the countdown ends. Original world, art and names.
 import { WORLD, VIEW, DISTRICTS, BEACONS, DOCKS, buildWorld, collide, onWater, clamp, dist } from './worldMap.js';
-import { buildStaticLayer, drawTerrain, drawBuilding, drawTree, drawStall, drawLamp, drawBeacon, drawBeaconBeams } from './renderWorld.js';
+import { buildStaticLayer, drawTerrain, drawBuilding, drawTree, drawStall, drawLamp, drawBeacon, drawBeaconBeams, drawBeaconLabels } from './renderWorld.js';
 import { drawPerson, drawSkiff, drawWisp, drawShard } from './characters.js';
 import { drawHud, drawWorldMap, drawJournal, drawDialogue, drawTitle, panel, text, GOLD, INK } from './minimapHud.js';
 import { computeRoute, routeLength } from './routeRibbon.js';
@@ -12,6 +12,7 @@ import { drawRouteRibbon } from './routeRibbon.js';
 import { nextBeacon, nearestUnlit, daylight, drawSkyTint, scoreRun, initAudio, sfx } from './beaconSystem.js';
 import { NPCS, KEEPER_LINES, NPC_CHATTER, HERO } from './landmarkLore.js';
 
+const npcLabels = []; // nameplates collected per frame, drawn in the label pass
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const world = buildWorld();
@@ -230,10 +231,19 @@ function drawWorld() {
   for (const s of world.shards) if (!s.taken) ents.push([s.y, () => drawShard(ctx, s, cam, S.t)]);
   for (const n of npcs) ents.push([n.y, () => {
     drawPerson(ctx, n.x - cam.x, n.y - cam.y, { cloak: n.c, hat: n.c, hatKind: n.hat, walk: n.walk, facing: Math.cos(S.t * 0.22 + n.phase) > 0 ? 1 : -1, t: S.t });
-    ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'center';
+    // Nameplate queued for the label pass only when it sits fully in the
+    // open world area: an NPC at the frame edge or under a HUD panel
+    // (vitals, compass, minimap, tracker, toast, district, hotbar) keeps
+    // its sprite but no half-cut name.
+    ctx.font = 'bold 12px Georgia, serif';
     const w = ctx.measureText(n.name).width + 14;
-    ctx.fillStyle = 'rgba(20,32,44,0.72)'; ctx.beginPath(); ctx.roundRect(n.x - cam.x - w / 2, n.y - cam.y - 104, w, 19, 6); ctx.fill();
-    ctx.fillStyle = '#f4ead2'; ctx.fillText(n.name, n.x - cam.x, n.y - cam.y - 90);
+    const px = n.x - cam.x, py = n.y - cam.y - 104;
+    const hud = [[14, 12, 252, 74], [14, 96, 356, 58], [440, 12, 400, 46],
+      [1012, 8, 254, 168], [946, 176, 320, 174], [340, 362, 600, 54],
+      [14, 398, 330, 68], [392, 414, 496, 56]];
+    const blocked = px - w / 2 < 6 || px + w / 2 > 1274 || py < 62 || py > 398 ||
+      hud.some(([hx, hy, hw, hh]) => px + w / 2 > hx && px - w / 2 < hx + hw && py + 19 > hy && py < hy + hh);
+    if (!blocked) npcLabels.push({ name: n.name, w, px, py });
   }]);
   for (const w of world.wisps) ents.push([w.y, () => drawWisp(ctx, w, cam, S.t)]);
   if (S.vehicle === 'skiff') ents.push([S.skiff.y + 20, () => drawSkiff(ctx, S.skiff.x - cam.x, S.skiff.y - cam.y, S.skiff.angle, S.t, true)]);
@@ -245,6 +255,14 @@ function drawWorld() {
     })]);
   }
   ents.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn());
+  ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'center';
+  for (const L of npcLabels) {
+    ctx.fillStyle = 'rgba(20,32,44,0.82)'; ctx.beginPath(); ctx.roundRect(L.px - L.w / 2, L.py, L.w, 19, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#f4ead2'; ctx.fillText(L.name, L.px, L.py + 14);
+  }
+  npcLabels.length = 0;
+  drawBeaconLabels(ctx); // landmark plates last: never occluded by entities or nameplates
   // Lantern pulse ring
   if (S.pulse > 0) {
     ctx.strokeStyle = `rgba(255,225,150,${S.pulse.toFixed(2)})`; ctx.lineWidth = 6;

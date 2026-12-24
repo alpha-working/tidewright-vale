@@ -48,9 +48,13 @@ export function drawHud(ctx, S) {
   dirs.forEach((d, i) => text(ctx, d, 472 + i * 48, 40, d.length === 1 ? 17 : 13, d === 'N' ? GOLD : 'rgba(244,234,210,0.75)', 'center', d === 'N'));
   if (target) {
     const a = Math.atan2(target.x - player.x, -(target.y - player.y));
-    const cx = 640 + Math.sin(a) * 168;
+    // Amplitude capped inside the W/SW labels (472..808) so the diamond
+    // never sits on top of a direction letter; dark outline keeps it
+    // legible when it passes over one.
+    const cx = 640 + Math.sin(a) * 146;
     ctx.fillStyle = GOLD;
-    ctx.beginPath(); ctx.moveTo(cx, 20); ctx.lineTo(cx + 8, 31); ctx.lineTo(cx, 42); ctx.lineTo(cx - 8, 31); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx, 21); ctx.lineTo(cx + 7, 31); ctx.lineTo(cx, 41); ctx.lineTo(cx - 7, 31); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(18,30,44,0.9)'; ctx.lineWidth = 1.6; ctx.stroke();
   }
   // Quest tracker, right under the minimap.
   panel(ctx, 946, 176, 320, 118);
@@ -104,14 +108,17 @@ export function drawHud(ctx, S) {
 
 export function drawMinimap(ctx, S) {
   const { player, lit, target, route } = S;
-  const cx = 1106, cy = 92, R = 76;
+  // Circle sits clear of both the title (top) and the "M — full map" hint
+  // (bottom): radius 56 centred at y=94 leaves a readable band for each,
+  // instead of the hint being swallowed by the circle's lower rim.
+  const cx = 1139, cy = 94, R = 56;
   panel(ctx, 1012, 8, 254, 168);
-  text(ctx, 'TIDEWRIGHT VALE', 1139, 30, 13.5, GOLD, 'center', true);
+  text(ctx, 'TIDEWRIGHT VALE', 1139, 29, 13.5, GOLD, 'center', true);
   ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy + 8, R - 8, 0, 7); ctx.clip();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip();
   ctx.fillStyle = '#5d8a4e'; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-  const sx = p => cx + (p.x / WORLD.w - 0.5) * (R * 2 - 16);
-  const sy = p => cy + 8 + (p.y / WORLD.h - 0.5) * (R * 2 - 16);
+  const sx = p => cx + (p.x / WORLD.w - 0.5) * (R * 2 - 14);
+  const sy = p => cy + (p.y / WORLD.h - 0.5) * (R * 2 - 14);
   ctx.strokeStyle = '#3d97a8'; ctx.lineWidth = 5; ctx.lineCap = 'round';
   for (const line of [CANAL, CANAL_NORTH]) { ctx.beginPath(); line.forEach((p, i) => i ? ctx.lineTo(sx(p), sy(p)) : ctx.moveTo(sx(p), sy(p))); ctx.stroke(); }
   ctx.strokeStyle = '#e3d0a8'; ctx.lineWidth = 3;
@@ -133,9 +140,15 @@ export function drawMinimap(ctx, S) {
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = '#2e6f8e'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
   ctx.restore();
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(cx, cy + 8, R - 8, 0, 7); ctx.stroke();
-  text(ctx, 'N', cx, cy - R + 22, 12, GOLD, 'center', true);
-  text(ctx, 'M — full map', 1139, 168, 11.5, 'rgba(244,234,210,0.75)', 'center');
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+  // North tick on the rim itself, clear of the panel title above it.
+  ctx.fillStyle = 'rgba(18,30,44,0.9)'; ctx.beginPath(); ctx.arc(cx, cy - R, 9, 0, 7); ctx.fill();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 1.4; ctx.stroke();
+  text(ctx, 'N', cx, cy - R + 4, 11, GOLD, 'center', true);
+  // Hint on its own pill in the clear band under the circle.
+  ctx.fillStyle = 'rgba(255,209,102,0.16)'; ctx.beginPath(); ctx.roundRect(1079, 154, 120, 17, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+  text(ctx, 'M — full map', 1139, 166.5, 11.5, INK, 'center', true);
 }
 
 // Full parchment map: the screenshot that proves "a map, a route, landmarks, a task".
